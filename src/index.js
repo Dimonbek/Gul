@@ -7,9 +7,14 @@ const logger = require('./utils/logger');
 const { migrate } = require('./db/migrate');
 const { closeDb } = require('./db/database');
 const { createBot } = require('./bot/bot');
+const { startScheduler } = require('./scheduler/scheduler');
 
 // ---- Ma'lumotlar bazasini tayyorlash ----
-migrate();
+migrate().then(() => {
+    logger.info('✅ Ma\'lumotlar bazasi tayyor!');
+}).catch(err => {
+    logger.error('❌ Ma\'lumotlar bazasini tayyorlashda xato:', err.message);
+});
 
 // ---- Botni yaratish va ishga tushirish ----
 const bot = createBot();
@@ -41,6 +46,9 @@ server.listen(config.port, () => {
 bot.launch().then(() => {
     logger.info(`🤖 ${config.shop.name} CRM Bot ishga tushdi!`);
     logger.info(`📡 Admin Chat ID: ${config.bot.adminChatId}`);
+
+    // ---- Schedulerni ishga tushirish ----
+    startScheduler(bot);
 });
 
 // ---- Graceful shutdown ----

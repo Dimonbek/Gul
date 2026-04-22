@@ -7,12 +7,12 @@ const customersDb = require('../../db/queries/customers');
 const logger = require('../../utils/logger');
 
 function register(bot) {
-    bot.start((ctx) => {
+    bot.start(async (ctx) => {
         const telegramId = ctx.from.id;
         const firstName = ctx.from.first_name || 'Mehmon';
 
         // Mijozni bazaga qo'shish yoki mavjudini topish
-        const customer = customersDb.findOrCreate(telegramId, firstName);
+        const customer = await customersDb.findOrCreate(telegramId, firstName);
         logger.info(`/start — ${firstName} (${telegramId}), state: ${customer.state}`);
 
         // Agar allaqachon ro'yxatdan o'tgan bo'lsa

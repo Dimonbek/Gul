@@ -1,5 +1,5 @@
 // ==========================================
-//  Admin Panel — Telegram ichida
+//  Admin Panel — Telegram ichida (PostgreSQL async)
 // ==========================================
 const { Markup } = require('telegraf');
 const config = require('../../config');
@@ -12,11 +12,11 @@ const logger = require('../../utils/logger');
 /**
  * Admin tekshiruvi
  */
-function isAdmin(ctx) {
+async function isAdmin(ctx) {
     const telegramId = String(ctx.from.id);
     if (telegramId === String(config.bot.adminChatId)) return true;
-    
-    const customer = customersDb.findByTelegramId(telegramId);
+
+    const customer = await customersDb.findByTelegramId(telegramId);
     return customer && customer.is_admin === 1;
 }
 
@@ -25,18 +25,17 @@ function register(bot) {
     // ==========================================
     //  /admin — Asosiy admin menyu
     // ==========================================
-    bot.command('admin', (ctx) => {
-        if (!isAdmin(ctx)) {
-            // Parol so'rash
-            customersDb.updateState(ctx.from.id, 'admin_auth');
+    bot.command('admin', async (ctx) => {
+        if (!(await isAdmin(ctx))) {
+            await customersDb.updateState(ctx.from.id, 'admin_auth');
             return ctx.reply('🔑 Admin paneliga kirish uchun parolni kiriting:');
         }
         sendAdminMenu(ctx);
     });
 
     // ---- Admin asosiy menyu ----
-    bot.action('admin_menu', (ctx) => {
-        if (!isAdmin(ctx)) return ctx.answerCbQuery('⛔ Ruxsat yo\'q');
+    bot.action('admin_menu', async (ctx) => {
+        if (!(await isAdmin(ctx))) return ctx.answerCbQuery('⛔ Ruxsat yo\'q');
         ctx.answerCbQuery();
         sendAdminMenu(ctx, true);
     });
@@ -44,14 +43,14 @@ function register(bot) {
     // ==========================================
     //  📊 STATISTIKA
     // ==========================================
-    bot.action('admin_stats', (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action('admin_stats', async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
-        const totalCustomers = customersDb.count();
-        const totalEvents = eventsDb.count();
-        const totalOrders = ordersDb.count();
-        const revenue = ordersDb.totalRevenue();
+        const totalCustomers = await customersDb.count();
+        const totalEvents = await eventsDb.count();
+        const totalOrders = await ordersDb.count();
+        const revenue = await ordersDb.totalRevenue();
 
         const text = [
             `📊 *STATISTIKA*`,
@@ -72,21 +71,22 @@ function register(bot) {
     // ==========================================
     //  👥 MIJOZLAR RO'YXATI
     // ==========================================
-    bot.action('admin_customers', (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action('admin_customers', async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
-        const customers = customersDb.findAll();
+        const customers = await customersDb.findAll();
 
         if (!customers.length) {
             return editOrSend(ctx, '👥 Hali mijozlar yo\'q.', backButton());
         }
 
-        const lines = customers.slice(0, 20).map((c, i) => {
-            const eventCount = eventsDb.findByCustomerId(c.id).length;
+        const lines = [];
+        for (const c of customers.slice(0, 20)) {
+            const events = await eventsDb.findByCustomerId(c.id);
             const phone = c.phone || 'tel yo\'q';
-            return `${i + 1}. *${c.first_name}* — ${phone} — 📅 ${eventCount} ta sana`;
-        });
+            lines.push(`${lines.length + 1}. *${c.first_name}* — ${phone} — 📅 ${events.length} ta sana`);
+        }
 
         const text = [
             `👥 *MIJOZLAR* (${customers.length} ta)`,
@@ -111,16 +111,16 @@ function register(bot) {
     });
 
     // ---- Bitta mijoz tafsiloti ----
-    bot.action(/^admin_customer_(\d+)$/, (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action(/^admin_customer_(\d+)$/, async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
         const customerId = parseInt(ctx.match[1]);
-        const customer = customersDb.findById(customerId);
+        const customer = await customersDb.findById(customerId);
         if (!customer) return editOrSend(ctx, '❌ Mijoz topilmadi.', backButton());
 
-        const events = eventsDb.findByCustomerId(customerId);
-        const orders = ordersDb.findByCustomerId(customerId);
+        const events = await eventsDb.findByCustomerId(customerId);
+        const orders = await ordersDb.findByCustomerId(customerId);
 
         const eventLines = events.length
             ? events.map(e => {
@@ -157,12 +157,12 @@ function register(bot) {
     });
 
     // ---- Mijozga xabar yuborish ----
-    bot.action(/^admin_msg_(\d+)$/, (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action(/^admin_msg_(\d+)$/, async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
         const telegramId = ctx.match[1];
-        customersDb.updateState(parseInt(config.bot.adminChatId), `admin_msg_${telegramId}`);
+        await customersDb.updateState(ctx.from.id, `admin_msg_${telegramId}`);
 
         editOrSend(ctx,
             `💬 *Xabar yuborish*\n\nMijoz ID: \`${telegramId}\`\n\nYubormoqchi bo'lgan xabaringizni yozing:`,
@@ -175,13 +175,12 @@ function register(bot) {
     // ==========================================
     //  📅 YAQINLASHAYOTGAN SANALAR
     // ==========================================
-    bot.action('admin_upcoming', (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action('admin_upcoming', async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
-        const allEvents = eventsDb.findAll();
+        const allEvents = await eventsDb.findAll();
 
-        // Yaqin 30 kun ichidagi sanalar
         const upcoming = allEvents
             .map(e => ({
                 ...e,
@@ -222,11 +221,11 @@ function register(bot) {
     // ==========================================
     //  📦 BUYURTMALAR
     // ==========================================
-    bot.action('admin_orders', (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action('admin_orders', async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
-        const recent = ordersDb.findRecent(15);
+        const recent = await ordersDb.findRecent(15);
 
         if (!recent.length) {
             return editOrSend(ctx, '📦 Hali buyurtmalar yo\'q.', backButton());
@@ -259,13 +258,13 @@ function register(bot) {
     // ==========================================
     //  📢 OMMAVIY XABAR
     // ==========================================
-    bot.action('admin_broadcast', (ctx) => {
-        if (!isAdmin(ctx)) return;
+    bot.action('admin_broadcast', async (ctx) => {
+        if (!(await isAdmin(ctx))) return;
         ctx.answerCbQuery();
 
-        customersDb.updateState(parseInt(config.bot.adminChatId), 'admin_broadcast');
+        await customersDb.updateState(ctx.from.id, 'admin_broadcast');
 
-        const total = customersDb.count();
+        const total = await customersDb.count();
 
         editOrSend(ctx, [
             `📢 *OMMAVIY XABAR*`,
@@ -283,13 +282,13 @@ function register(bot) {
     // ==========================================
     //  /sanalar — Har bir mijoz o'z sanalarini ko'rishi
     // ==========================================
-    bot.command('sanalar', (ctx) => {
-        const customer = customersDb.findByTelegramId(ctx.from.id);
+    bot.command('sanalar', async (ctx) => {
+        const customer = await customersDb.findByTelegramId(ctx.from.id);
         if (!customer) {
             return ctx.reply('Avval /start buyrug\'ini yuboring.');
         }
 
-        const events = eventsDb.findByCustomerId(customer.id);
+        const events = await eventsDb.findByCustomerId(customer.id);
         if (!events.length) {
             return ctx.reply(
                 '📅 Sizda hali saqlangan sanalar yo\'q.\n\nSanalar qo\'shish uchun "📋 Mening sanalarim" tugmasini bosing.'
@@ -316,33 +315,33 @@ function register(bot) {
 // ==========================================
 //  Admin matn handler (broadcast va msg uchun)
 // ==========================================
-function handleAdminText(ctx) {
+async function handleAdminText(ctx) {
     const telegramId = ctx.from.id;
-    const customer = customersDb.findByTelegramId(telegramId);
+    const customer = await customersDb.findByTelegramId(telegramId);
     if (!customer || !customer.state) return false;
 
     // ---- Parol tekshiruvi ----
     if (customer.state === 'admin_auth') {
         const password = ctx.message.text;
         if (password === config.bot.adminPassword) {
-            customersDb.setAdmin(telegramId, 1);
-            customersDb.updateState(telegramId, 'done');
+            await customersDb.setAdmin(telegramId, 1);
+            await customersDb.updateState(telegramId, 'done');
             ctx.reply('✅ Parol to\'g\'ri! Siz admin etib belgilandingiz.');
             sendAdminMenu(ctx);
         } else {
-            customersDb.updateState(telegramId, 'new');
+            await customersDb.updateState(telegramId, 'new');
             ctx.reply('❌ Noto\'g\'ri parol. Urinish bekor qilindi.');
         }
         return true;
     }
 
     // Faqat adminlar pastdagi holatlarga kirishi mumkin
-    if (!isAdmin(ctx)) return false;
+    if (!(await isAdmin(ctx))) return false;
 
     // ---- Ommaviy xabar ----
     if (customer.state === 'admin_broadcast') {
         const message = ctx.message.text;
-        const customers = customersDb.findAll();
+        const customers = await customersDb.findAll();
 
         let sent = 0;
         let failed = 0;
@@ -351,7 +350,7 @@ function handleAdminText(ctx) {
 
         for (const c of customers) {
             try {
-                ctx.telegram.sendMessage(c.telegram_id, [
+                await ctx.telegram.sendMessage(c.telegram_id, [
                     `📢 *${config.shop.name}*`,
                     '',
                     message,
@@ -362,7 +361,7 @@ function handleAdminText(ctx) {
             }
         }
 
-        customersDb.updateState(telegramId, 'done');
+        await customersDb.updateState(telegramId, 'done');
 
         ctx.reply([
             `✅ Xabar yuborildi!`,
@@ -381,7 +380,7 @@ function handleAdminText(ctx) {
         const message = ctx.message.text;
 
         try {
-            ctx.telegram.sendMessage(targetId, [
+            await ctx.telegram.sendMessage(targetId, [
                 `💬 *${config.shop.name}* dan xabar:`,
                 '',
                 message,
@@ -392,7 +391,7 @@ function handleAdminText(ctx) {
             ctx.reply(`❌ Xabar yuborilmadi: ${e.message}`);
         }
 
-        customersDb.updateState(telegramId, 'done');
+        await customersDb.updateState(telegramId, 'done');
         return true;
     }
 

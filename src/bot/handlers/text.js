@@ -51,12 +51,12 @@ function register(bot) {
     });
 
     // ---- Umumiy matn handler (admin + anketa oqimi uchun) ----
-    bot.on('text', (ctx) => {
+    bot.on('text', async (ctx) => {
         // 1. Admin broadcast/xabar yuborish tekshiruvi
-        if (handleAdminText(ctx)) return;
+        if (await handleAdminText(ctx)) return;
 
         // 2. Anketa oqimida bo'lsa, survey handler qayta ishlaydi
-        const handled = handleSurveyText(ctx);
+        const handled = await handleSurveyText(ctx);
         if (handled) return;
 
         // Agar hech qanday handler ishlamasa

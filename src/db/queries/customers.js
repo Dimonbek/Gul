@@ -1,97 +1,105 @@
 // ==========================================
-//  Mijozlar (Customers) — CRUD
+//  Mijozlar (Customers) — CRUD (PostgreSQL)
 // ==========================================
-const { getDb } = require('../database');
+const { query } = require('../database');
 
 /**
  * Yangi mijoz yaratish yoki mavjudini qaytarish
  */
-function findOrCreate(telegramId, firstName) {
-    const db = getDb();
+async function findOrCreate(telegramId, firstName) {
+    const existing = await query(
+        'SELECT * FROM customers WHERE telegram_id = $1',
+        [telegramId]
+    );
 
-    const existing = db.prepare(
-        'SELECT * FROM customers WHERE telegram_id = ?'
-    ).get(telegramId);
+    if (existing.rows.length > 0) return existing.rows[0];
 
-    if (existing) return existing;
+    const result = await query(
+        'INSERT INTO customers (telegram_id, first_name) VALUES ($1, $2) RETURNING *',
+        [telegramId, firstName]
+    );
 
-    const result = db.prepare(
-        'INSERT INTO customers (telegram_id, first_name) VALUES (?, ?)'
-    ).run(telegramId, firstName);
-
-    return db.prepare('SELECT * FROM customers WHERE id = ?').get(result.lastInsertRowid);
+    return result.rows[0];
 }
 
 /**
  * Mijozni telegram_id bo'yicha topish
  */
-function findByTelegramId(telegramId) {
-    return getDb().prepare(
-        'SELECT * FROM customers WHERE telegram_id = ?'
-    ).get(telegramId);
+async function findByTelegramId(telegramId) {
+    const res = await query(
+        'SELECT * FROM customers WHERE telegram_id = $1',
+        [telegramId]
+    );
+    return res.rows[0];
 }
 
 /**
  * Mijozni id bo'yicha topish
  */
-function findById(id) {
-    return getDb().prepare(
-        'SELECT * FROM customers WHERE id = ?'
-    ).get(id);
+async function findById(id) {
+    const res = await query(
+        'SELECT * FROM customers WHERE id = $1',
+        [id]
+    );
+    return res.rows[0];
 }
 
 /**
  * Telefon raqamni saqlash
  */
-function updatePhone(telegramId, phone) {
-    return getDb().prepare(
-        'UPDATE customers SET phone = ? WHERE telegram_id = ?'
-    ).run(phone, telegramId);
+async function updatePhone(telegramId, phone) {
+    return await query(
+        'UPDATE customers SET phone = $1 WHERE telegram_id = $2',
+        [phone, telegramId]
+    );
 }
 
 /**
  * Instagram username saqlash
  */
-function updateInstagram(telegramId, instagram) {
-    return getDb().prepare(
-        'UPDATE customers SET instagram = ? WHERE telegram_id = ?'
-    ).run(instagram, telegramId);
+async function updateInstagram(telegramId, instagram) {
+    return await query(
+        'UPDATE customers SET instagram = $1 WHERE telegram_id = $2',
+        [instagram, telegramId]
+    );
 }
 
 /**
  * Mijoz holatini yangilash (anketa bosqichi uchun)
  */
-function updateState(telegramId, state) {
-    return getDb().prepare(
-        'UPDATE customers SET state = ? WHERE telegram_id = ?'
-    ).run(state, telegramId);
+async function updateState(telegramId, state) {
+    return await query(
+        'UPDATE customers SET state = $1 WHERE telegram_id = $2',
+        [state, telegramId]
+    );
 }
 
 /**
  * Barcha mijozlarni olish
  */
-function findAll() {
-    return getDb().prepare(
+async function findAll() {
+    const res = await query(
         'SELECT * FROM customers ORDER BY registered_at DESC'
-    ).all();
+    );
+    return res.rows;
 }
 
 /**
  * Mijozlar sonini olish
  */
-function count() {
-    return getDb().prepare(
-        'SELECT COUNT(*) as total FROM customers'
-    ).get().total;
+async function count() {
+    const res = await query('SELECT COUNT(*) as total FROM customers');
+    return parseInt(res.rows[0].total);
 }
 
 /**
  * Admin qilib belgilash
  */
-function setAdmin(telegramId, isAdmin = 1) {
-    return getDb().prepare(
-        'UPDATE customers SET is_admin = ? WHERE telegram_id = ?'
-    ).run(isAdmin, telegramId);
+async function setAdmin(telegramId, isAdmin = 1) {
+    return await query(
+        'UPDATE customers SET is_admin = $1 WHERE telegram_id = $2',
+        [isAdmin, telegramId]
+    );
 }
 
 module.exports = {

@@ -11,12 +11,12 @@ const logger = require('../../utils/logger');
 function register(bot) {
 
     // ---- "Tayyor" tugmasi — anketani tugatish ----
-    bot.hears('✅ Tayyor — sanalar yetarli', (ctx) => {
-        const customer = customersDb.findByTelegramId(ctx.from.id);
+    bot.hears('✅ Tayyor — sanalar yetarli', async (ctx) => {
+        const customer = await customersDb.findByTelegramId(ctx.from.id);
         if (!customer) return;
 
-        customersDb.updateState(ctx.from.id, 'done');
-        const events = eventsDb.findByCustomerId(customer.id);
+        await customersDb.updateState(ctx.from.id, 'done');
+        const events = await eventsDb.findByCustomerId(customer.id);
 
         if (events.length === 0) {
             return ctx.reply([
@@ -48,12 +48,11 @@ function register(bot) {
     });
 
     // ---- O'tkazib yuborish ----
-    bot.hears('⏩ O\'tkazib yuborish', (ctx) => {
-        const customer = customersDb.findByTelegramId(ctx.from.id);
+    bot.hears('⏩ O\'tkazib yuborish', async (ctx) => {
+        const customer = await customersDb.findByTelegramId(ctx.from.id);
         if (!customer || !customer.state?.startsWith('survey_')) return;
 
-        // Tanlangan munosabatni o'tkazib yuboramiz, keyingi tanlashga o'tamiz
-        customersDb.updateState(ctx.from.id, 'survey_start');
+        await customersDb.updateState(ctx.from.id, 'survey_start');
 
         ctx.reply(
             '⏩ O\'tkazib yuborildi.\n\nYana boshqa kimni qo\'shmoqchisiz?',
@@ -62,22 +61,21 @@ function register(bot) {
     });
 
     // ---- Ortga tugmasi ----
-    bot.hears('🔙 Ortga', (ctx) => {
-        const customer = customersDb.findByTelegramId(ctx.from.id);
+    bot.hears('🔙 Ortga', async (ctx) => {
+        const customer = await customersDb.findByTelegramId(ctx.from.id);
         if (!customer) return;
 
-        customersDb.updateState(ctx.from.id, 'survey_start');
+        await customersDb.updateState(ctx.from.id, 'survey_start');
         ctx.reply('👇 Kimning sanasini saqlamoqchisiz?', keyboards.relationPicker());
     });
 
     // ---- Munosabat tanlandi (👰 Xotinim, 👩 Onam va h.k.) ----
     for (const relation of config.relations) {
-        bot.hears(relation.label, (ctx) => {
-            const customer = customersDb.findByTelegramId(ctx.from.id);
+        bot.hears(relation.label, async (ctx) => {
+            const customer = await customersDb.findByTelegramId(ctx.from.id);
             if (!customer) return;
 
-            // Holatni yangilash — qaysi munosabat tanlanganligi
-            customersDb.updateState(ctx.from.id, `survey_name_${relation.key}`);
+            await customersDb.updateState(ctx.from.id, `survey_name_${relation.key}`);
 
             ctx.reply(
                 `${relation.label}\n\n📝 *${relation.label}*ning ismini yozing:`,
@@ -90,15 +88,14 @@ function register(bot) {
     }
 
     // ---- "📋 Mening sanalarim" tugmasi ----
-    bot.hears('📋 Mening sanalarim', (ctx) => {
-        const customer = customersDb.findByTelegramId(ctx.from.id);
+    bot.hears('📋 Mening sanalarim', async (ctx) => {
+        const customer = await customersDb.findByTelegramId(ctx.from.id);
         if (!customer) return ctx.reply('Avval /start buyrug\'ini yuboring.');
 
-        const events = eventsDb.findByCustomerId(customer.id);
+        const events = await eventsDb.findByCustomerId(customer.id);
 
         if (events.length === 0) {
-            // Anketa boshlash
-            customersDb.updateState(ctx.from.id, 'survey_start');
+            await customersDb.updateState(ctx.from.id, 'survey_start');
             return ctx.reply(
                 '📅 Sizda hali saqlangan sanalar yo\'q.\n\n👇 Quyidagi ro\'yxatdan tanlang:',
                 keyboards.relationPicker()
@@ -121,16 +118,15 @@ function register(bot) {
             ...keyboards.relationPicker(),
         });
 
-        customersDb.updateState(ctx.from.id, 'survey_start');
+        await customersDb.updateState(ctx.from.id, 'survey_start');
     });
 }
 
 /**
  * Matnli xabarni qayta ishlash (anketa oqimi uchun)
- * Bu bot.js dan chaqiriladi
  */
-function handleSurveyText(ctx) {
-    const customer = customersDb.findByTelegramId(ctx.from.id);
+async function handleSurveyText(ctx) {
+    const customer = await customersDb.findByTelegramId(ctx.from.id);
     if (!customer || !customer.state) return false;
 
     const state = customer.state;
@@ -145,10 +141,8 @@ function handleSurveyText(ctx) {
             return true;
         }
 
-        // Holatda ism va munosabatni saqlash
-        customersDb.updateState(ctx.from.id, `survey_date_${relationKey}_${name}`);
+        await customersDb.updateState(ctx.from.id, `survey_date_${relationKey}_${name}`);
 
-        const relation = config.relations.find(r => r.key === relationKey);
         ctx.reply([
             `👤 Ism: *${name}*`,
             '',
@@ -186,7 +180,7 @@ function handleSurveyText(ctx) {
         }
 
         // Sanani bazaga saqlash
-        eventsDb.create(customer.id, personName, relationKey, dateStr);
+        await eventsDb.create(customer.id, personName, relationKey, dateStr);
 
         const relation = config.relations.find(r => r.key === relationKey);
         const relLabel = relation?.label || relationKey;
@@ -204,7 +198,7 @@ function handleSurveyText(ctx) {
             ...keyboards.relationPicker(),
         });
 
-        customersDb.updateState(ctx.from.id, 'survey_start');
+        await customersDb.updateState(ctx.from.id, 'survey_start');
         return true;
     }
 

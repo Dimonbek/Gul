@@ -1,38 +1,41 @@
 // ==========================================
-//  SQLite ma'lumotlar bazasi ulanishi
+//  PostgreSQL ma'lumotlar bazasi ulanishi
 // ==========================================
-const Database = require('better-sqlite3');
-const path = require('path');
+const { Pool } = require('pg');
 const logger = require('../utils/logger');
+require('dotenv').config();
 
-const DB_PATH = path.join(__dirname, '..', '..', 'data', 'flowercrm.db');
-
-let db;
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+        rejectUnauthorized: false // Render va boshqa hostinglar uchun kerak
+    }
+});
 
 /**
- * Bazaga ulanish (singleton)
+ * Bazaga so'rov yuborish funksiyasi
+ * @param {string} text - SQL so'rov
+ * @param {any[]} params - Parametrlar
  */
-function getDb() {
-    if (!db) {
-        db = new Database(DB_PATH);
-        // WAL mode — tezroq yozish
-        db.pragma('journal_mode = WAL');
-        // Foreign key qo'llab-quvvatlash
-        db.pragma('foreign_keys = ON');
-        logger.info(`SQLite bazaga ulandi: ${DB_PATH}`);
+async function query(text, params) {
+    const start = Date.now();
+    try {
+        const res = await pool.query(text, params);
+        const duration = Date.now() - start;
+        // logger.debug('SQL bajarildi', { text, duration, rows: res.rowCount });
+        return res;
+    } catch (err) {
+        logger.error('SQL xatolik:', err.message);
+        throw err;
     }
-    return db;
 }
 
 /**
  * Bazani yopish
  */
-function closeDb() {
-    if (db) {
-        db.close();
-        db = null;
-        logger.info('SQLite baza yopildi');
-    }
+async function closeDb() {
+    await pool.end();
+    logger.info('PostgreSQL ulanishi yopildi');
 }
 
-module.exports = { getDb, closeDb };
+module.exports = { query, closeDb };

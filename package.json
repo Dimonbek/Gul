@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "telegraf": "^4.16.3",
-    "better-sqlite3": "^11.7.0",
+    "pg": "^8.13.3",
     "node-cron": "^3.0.3",
     "dayjs": "^1.11.13",
     "dotenv": "^16.4.7"

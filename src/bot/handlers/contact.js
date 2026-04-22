@@ -7,17 +7,17 @@ const config = require('../../config');
 const logger = require('../../utils/logger');
 
 function register(bot) {
-    bot.on('contact', (ctx) => {
+    bot.on('contact', async (ctx) => {
         const contact = ctx.message.contact;
         const telegramId = ctx.from.id;
         const firstName = ctx.from.first_name || 'Mijoz';
 
         // Telefon raqamni saqlash
-        customersDb.findOrCreate(telegramId, firstName);
-        customersDb.updatePhone(telegramId, contact.phone_number);
+        await customersDb.findOrCreate(telegramId, firstName);
+        await customersDb.updatePhone(telegramId, contact.phone_number);
 
         // Holatni anketa bosqichiga o'tkazish
-        customersDb.updateState(telegramId, 'survey_start');
+        await customersDb.updateState(telegramId, 'survey_start');
 
         logger.info(`📞 Yangi kontakt: ${firstName} — ${contact.phone_number}`);
 

@@ -19,6 +19,11 @@ const config = {
         instagram: process.env.SHOP_INSTAGRAM || 'monoflowers.uz',
     },
 
+    // Database
+    db: {
+        url: process.env.DATABASE_URL
+    },
+
     // Server
     port: parseInt(process.env.PORT) || 3001,
 

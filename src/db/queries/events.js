@@ -1,86 +1,87 @@
 // ==========================================
-//  Muhim sanalar (Events) — CRUD
+//  Muhim sanalar (Events) — CRUD (PostgreSQL)
 // ==========================================
-const { getDb } = require('../database');
+const { query } = require('../database');
 
 /**
  * Yangi sana qo'shish
  */
-function create(customerId, personName, relation, date, eventType = 'birthday', note = null) {
-    const db = getDb();
-    const result = db.prepare(`
+async function create(customerId, personName, relation, date, eventType = 'birthday', note = null) {
+    const result = await query(`
         INSERT INTO events (customer_id, person_name, relation, event_type, date, note)
-        VALUES (?, ?, ?, ?, ?, ?)
-    `).run(customerId, personName, relation, eventType, date, note);
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING *
+    `, [customerId, personName, relation, eventType, date, note]);
 
-    return db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
+    return result.rows[0];
 }
 
 /**
  * Mijozning barcha sanalarini olish
  */
-function findByCustomerId(customerId) {
-    return getDb().prepare(
-        'SELECT * FROM events WHERE customer_id = ? ORDER BY date'
-    ).all(customerId);
+async function findByCustomerId(customerId) {
+    const res = await query(
+        'SELECT * FROM events WHERE customer_id = $1 ORDER BY date',
+        [customerId]
+    );
+    return res.rows;
 }
 
 /**
  * Ma'lum bir sanaga to'g'ri keladigan voqealarni topish
- * @param {string} mmdd - "MM-DD" formatdagi sana
  */
-function findByDate(mmdd) {
-    return getDb().prepare(`
+async function findByDate(mmdd) {
+    const res = await query(`
         SELECT e.*, c.telegram_id, c.first_name, c.phone
         FROM events e
         JOIN customers c ON c.id = e.customer_id
-        WHERE e.date = ?
-    `).all(mmdd);
+        WHERE e.date = $1
+    `, [mmdd]);
+    return res.rows;
 }
 
 /**
  * Ma'lum oraliqda bo'lgan sanalarni topish
- * Scheduler uchun — 7 kun va 3 kun oldingi tekshiruv
- * @param {string[]} dates - "MM-DD" formatdagi sanalar ro'yxati
  */
-function findByDates(dates) {
+async function findByDates(dates) {
     if (!dates.length) return [];
 
-    const placeholders = dates.map(() => '?').join(',');
-    return getDb().prepare(`
+    const placeholders = dates.map((_, i) => `$${i + 1}`).join(',');
+    const res = await query(`
         SELECT e.*, c.telegram_id, c.first_name, c.phone
         FROM events e
         JOIN customers c ON c.id = e.customer_id
         WHERE e.date IN (${placeholders})
-    `).all(...dates);
+    `, dates);
+    return res.rows;
 }
 
 /**
  * Voqeani o'chirish
  */
-function remove(id) {
-    return getDb().prepare('DELETE FROM events WHERE id = ?').run(id);
+async function remove(id) {
+    return await query('DELETE FROM events WHERE id = $1', [id]);
 }
 
 /**
  * Barcha sanalar sonini olish
  */
-function count() {
-    return getDb().prepare(
-        'SELECT COUNT(*) as total FROM events'
-    ).get().total;
+async function count() {
+    const res = await query('SELECT COUNT(*) as total FROM events');
+    return parseInt(res.rows[0].total);
 }
 
 /**
  * Barcha voqealarni olish (admin uchun)
  */
-function findAll() {
-    return getDb().prepare(`
+async function findAll() {
+    const res = await query(`
         SELECT e.*, c.telegram_id, c.first_name
         FROM events e
         JOIN customers c ON c.id = e.customer_id
         ORDER BY e.date
-    `).all();
+    `);
+    return res.rows;
 }
 
 module.exports = {
